@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brick by Brick</title>
+<style>
+html,body{margin:0;background:#111;color:#fff;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px}
+.stage{position:relative;width:min(92vw,calc(78vh*var(--w)/var(--h)));aspect-ratio:var(--w)/var(--h)}
+canvas,img{position:absolute;inset:0;width:100%;height:100%;border-radius:6px}
+#c{z-index:1}
+#p{z-index:2;opacity:0;transform:scale(1.04);transition:opacity 1.2s ease,transform 1.2s ease}
+#p.on{opacity:1;transform:scale(1)}
+#fx{z-index:3;pointer-events:none}
+button{background:#e63b2e;color:#fff;border:0;border-radius:999px;padding:14px 38px;font-size:18px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<div class="stage" id="st"><canvas id="c"></canvas><img id="p" alt="photo"><canvas id="fx"></canvas></div>
+<button id="b">Click me</button>
+<script>
+const SRC="photo.jpg", COLS=90, PER_FRAME=90;
+const c=document.getElementById('c'),x=c.getContext('2d'),fx=document.getElementById('fx'),f2=fx.getContext('2d');
+const p=document.getElementById('p'),b=document.getElementById('b');
+let W,H,S,ROWS,cols=[];
+const im=new Image();
+im.onload=()=>{
+  const k=Math.min(1,1000/im.naturalWidth);
+  W=Math.round(im.naturalWidth*k);H=Math.round(im.naturalHeight*k);
+  c.width=fx.width=W;c.height=fx.height=H;
+  st.style.setProperty('--w',W);st.style.setProperty('--h',H);
+  S=W/COLS;ROWS=Math.ceil(H/S);p.src=SRC;
+  const o=document.createElement('canvas');o.width=COLS;o.height=ROWS;
+  const g=o.getContext('2d');g.drawImage(im,0,0,COLS,ROWS);
+  const d=g.getImageData(0,0,COLS,ROWS).data;
+  for(let i=0;i<COLS*ROWS;i++)cols.push([d[i*4],d[i*4+1],d[i*4+2]]);
+};
+im.src=SRC;
+function brick(g,cx,cy,[r,gg,bb]){
+  g.fillStyle=`rgb(${r},${gg},${bb})`;g.beginPath();g.roundRect(cx+.4,cy+.4,S-.8,S-.8,2);g.fill();
+  g.fillStyle=`rgb(${Math.min(255,r+40)},${Math.min(255,gg+40)},${Math.min(255,bb+40)})`;
+  g.beginPath();g.arc(cx+S/2,cy+S/2,S*.3,0,7);g.fill();
+}
+function star(g,X,Y,R,rot){g.beginPath();for(let i=0;i<8;i++){const a=rot+i*Math.PI/4,r=i%2?R*.3:R;g.lineTo(X+Math.cos(a)*r,Y+Math.sin(a)*r)}g.closePath();g.fill()}
+function heart(g,X,Y,R){g.beginPath();g.moveTo(X,Y+R*.9);g.bezierCurveTo(X-R*1.6,Y-R*.2,X-R*.7,Y-R*1.1,X,Y-R*.4);g.bezierCurveTo(X+R*.7,Y-R*1.1,X+R*1.6,Y-R*.2,X,Y+R*.9);g.fill()}
+function finale(land){
+  const t0=performance.now();
+  (function shine(t){
+    const u=Math.min(1,(t-t0)/800),pos=-200+u*(W+400);
+    x.clearRect(0,0,W,H);x.drawImage(land,0,0);
+    x.save();x.globalCompositeOperation='source-atop';
+    const gr=x.createLinearGradient(pos-160,0,pos+160,H*.2);
+    gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.5,'rgba(255,255,255,.75)');gr.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle=gr;x.fillRect(0,0,W,H);x.restore();
+    if(u<1)requestAnimationFrame(shine);
+  })(t0);
+  setTimeout(()=>{
+    p.classList.add('on');
+    const cl=['#ffd1e8','#fff3a8','#b8f0ff','#ffffff','#ffb3c7','#d9c2ff'];
+    const ps=Array.from({length:70},()=>({x:Math.random()*W,y:H*(.3+Math.random()*.8),vy:-(1.5+Math.random()*4),R:W*(.012+Math.random()*.02),h:Math.random()<.35,c:cl[Math.random()*cl.length|0],r:Math.random()*6,d:Math.random()*20|0}));
+    let fr=0;
+    (function sp(){
+      f2.clearRect(0,0,W,H);fr++;
+      ps.forEach(q=>{if(fr<q.d)return;q.y+=q.vy;q.r+=.08;
+        const a=Math.max(0,1-(fr-q.d)/85);f2.globalAlpha=a;f2.fillStyle=q.c;
+        q.h?heart(f2,q.x,q.y,q.R):star(f2,q.x,q.y,q.R*1.3,q.r)});
+      f2.globalAlpha=1;
+      if(fr<130)requestAnimationFrame(sp);else{f2.clearRect(0,0,W,H);b.textContent='Click me again';b.disabled=false}
+    })();
+  },750);
+}
+function build(){
+  b.disabled=true;p.classList.remove('on');x.clearRect(0,0,W,H);
+  const land=document.createElement('canvas');land.width=W;land.height=H;const L=land.getContext('2d');
+  const q=[];
+  for(let r=ROWS-1;r>=0;r--){const row=[];for(let k=0;k<COLS;k++)row.push(r*COLS+k);row.sort(()=>Math.random()-.5);q.push(...row)}
+  let n=0,act=[];
+  (function f(){
+    for(let i=0;i<PER_FRAME&&n<q.length;i++,n++){
+      const id=q[n],ty=Math.floor(id/COLS)*S;
+      act.push({id,tx:(id%COLS)*S,ty,y:ty-S*8-Math.random()*S*20,v:S*.4+Math.random()*S*.4});
+    }
+    x.clearRect(0,0,W,H);x.drawImage(land,0,0);
+    act=act.filter(a=>{
+      a.v+=S*.12;a.y+=a.v;
+      if(a.y>=a.ty){brick(L,a.tx,a.ty,cols[a.id]);return false}
+      brick(x,a.tx,a.y,cols[a.id]);return true;
+    });
+    if(n<q.length||act.length)requestAnimationFrame(f);
+    else{x.clearRect(0,0,W,H);x.drawImage(land,0,0);finale(land)}
+  })();
+}
+b.onclick=()=>{if(cols.length)build()};
+</script>
+</body>
+</html>
